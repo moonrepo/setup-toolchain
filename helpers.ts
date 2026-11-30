@@ -114,8 +114,8 @@ export async function getToolchainCacheKey() {
 			// v1
 			'.moon/toolchain.yml',
 			// v2
-			'.moon/toolchains.yml',
-			'.config/moon/toolchains.yml',
+			'.moon/toolchains.*',
+			'.config/moon/toolchains.*',
 		);
 
 		if (root) {
@@ -160,7 +160,7 @@ export async function getToolchainCacheKey() {
 	return `${getCacheKeyPrefix()}-${process.platform}-${process.arch}-${hasher.digest('hex')}`;
 }
 
-export function getProtoVersion(): string {
+export async function getProtoVersion(): Promise<string> {
 	const version = core.getInput('proto-version');
 
 	if (version) {
@@ -168,17 +168,29 @@ export function getProtoVersion(): string {
 	}
 
 	if (isUsingMoon()) {
-		for (const file of [
+		const root = getWorkspaceRoot();
+		const globber = await glob.create([
+			// v1
 			'.moon/toolchain.yml',
-			'.moon/toolchains.yml',
-			'.config/moon/toolchains.yml',
-		]) {
-			const toolchainPath = path.join(getWorkspaceRoot(), file);
+			// v2
+			'.moon/toolchains.*',
+			'.config/moon/toolchains.*',
+		].join('\n'));
+
+		for await (const file of globber.globGenerator()) {
+			const toolchainPath = path.join(root, file);
 
 			if (fs.existsSync(toolchainPath)) {
-				const toolchain = yaml.parse(fs.readFileSync(toolchainPath, 'utf8')) as {
+				const toolchain: {
 					proto?: { version?: string };
-				};
+				} = {};
+
+				if (file.endsWith('.yml') || file.endsWith('.yaml')) {
+					Object.assign(toolchain, yaml.parse(fs.readFileSync(toolchainPath, 'utf8')));
+				} else if (file.endsWith('.json')) {
+					Object.assign(toolchain, JSON.parse(fs.readFileSync(toolchainPath, 'utf8')));
+				}
+
 				const protoVersion = toolchain?.proto?.version;
 
 				// Only fully-qualified is allowed
@@ -217,7 +229,7 @@ export async function installBin(bin: string) {
 
 	const version =
 		// eslint-disable-next-line no-nested-ternary
-		bin === 'proto' ? getProtoVersion() : bin === 'moon' ? getMoonVersion() : 'latest';
+		bin === 'proto' ? await getProtoVersion() : bin === 'moon' ? getMoonVersion() : 'latest';
 
 	const scriptName = WINDOWS ? `${bin}.ps1` : `${bin}.sh`;
 	const scriptPath = path.join(getProtoHome(), 'temp', scriptName);

@@ -1,7 +1,8 @@
-# Unreleased
+# 0.6.5
 
 - Added a `github-token` input, passed to the installer scripts as `GITHUB_TOKEN` for authenticated
   release downloads.
+- Fixed moon v2 non-YAML configuration files not being included in the cache key.
 
 # 0.6.4
 
